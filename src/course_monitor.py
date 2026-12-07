@@ -76,12 +76,15 @@ def parse_open_only_result(html: str, crn: str) -> bool:
     page_text = _clean_text(" ".join(parser.text_parts)).casefold()
     target = str(crn).strip()
 
+    if "no sections found for this inquiry" in page_text and "full classes are not displayed" in page_text:
+        return False
+
+    if re.search(rf"(?<!\d){re.escape(target)}(?!\d)", page_text):
+        return True
+
     for row in parser.rows:
         if row and _clean_text(row[0]) == target:
             return True
-
-    if "no sections found for this inquiry" in page_text and "full classes are not displayed" in page_text:
-        return False
 
     if any(row and re.fullmatch(r"\d{5}", row[0]) for row in parser.rows):
         raise MonitorError(f"Timetable returned sections, but not the requested CRN {target}.")
@@ -130,10 +133,11 @@ def fetch_open_status(term_code: str, campus_code: str, crn: str) -> bool:
 class GitHubStateStore:
     """Store the last status in the repository to prevent repeated alerts."""
 
-    def __init__(self) -> None:
+    def __init__(self, term_code: str, campus_code: str, crn: str) -> None:
         self.repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
         self.token = os.environ.get("GITHUB_TOKEN", "").strip()
         self.sha: str | None = None
+        self.identity = {"term_code": term_code, "campus_code": campus_code, "crn": crn}
         self.enabled = bool(self.repository and self.token)
 
     def _request(self, method: str, payload: dict[str, str] | None = None) -> dict:
@@ -175,6 +179,8 @@ class GitHubStateStore:
             value = state["is_open"]
             if not isinstance(value, bool):
                 raise ValueError("is_open is not a boolean")
+            if any(state.get(key) != expected for key, expected in self.identity.items()):
+                return None
             return value
         except (KeyError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise MonitorError("The saved monitor state is invalid; refusing to send duplicate alerts.") from exc
@@ -182,7 +188,7 @@ class GitHubStateStore:
     def save(self, is_open: bool) -> None:
         if not self.enabled:
             return
-        state = json.dumps({"is_open": is_open}, indent=2) + "\n"
+        state = json.dumps(self.identity | {"is_open": is_open}, indent=2) + "\n"
         payload = {
             "message": "Update course availability monitor state",
             "content": base64.b64encode(state.encode()).decode(),
@@ -249,7 +255,7 @@ def main() -> int:
             return 0
 
         is_open = fetch_open_status(term_code, campus_code, crn)
-        state_store = GitHubStateStore()
+        state_store = GitHubStateStore(term_code, campus_code, crn)
         was_open = state_store.load()
         print(f"CRN {crn} ({term_code}): {'OPEN' if is_open else 'not listed as open'}")
 

@@ -13,6 +13,15 @@ class ParseOpenOnlyResultTests(unittest.TestCase):
         """
         self.assertTrue(parse_open_only_result(html, "13603"))
 
+    def test_target_crn_in_visible_result_text_means_open(self) -> None:
+        html = """
+        <div>Full Classes are not displayed.</div>
+        <div>CRN ? Course Title</div>
+        <div>13602 CS-4094 Computer Science Capstone</div>
+        <div>Comments for CRN 13602: Social Computing</div>
+        """
+        self.assertTrue(parse_open_only_result(html, "13602"))
+
     def test_no_sections_means_not_listed_as_open(self) -> None:
         html = """
         <div>Search Results</div>

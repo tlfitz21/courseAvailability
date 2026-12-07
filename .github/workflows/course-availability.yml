@@ -10,6 +10,11 @@ on:
         required: false
         default: false
         type: boolean
+      course_crn:
+        description: CRN to check for this manual run (scheduled runs always use 13603)
+        required: false
+        default: "13603"
+        type: string
 
 permissions:
   contents: write
@@ -47,7 +52,7 @@ jobs:
         env:
           TERM_CODE: "202701"
           CAMPUS_CODE: "0"
-          COURSE_CRN: "13603"
+          COURSE_CRN: ${{ inputs.course_crn || '13603' }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
